@@ -231,3 +231,88 @@ func GetOrderByID(pool *pgxpool.Pool, orderID int) (models.Order, error) {
 
 	return order, nil
 }
+
+func GetOrders(pool *pgxpool.Pool, status string, page, limit int) ([]models.Order, int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	offset := (page - 1) * limit
+
+	// Count total matching orders
+	countQuery := `
+		SELECT COUNT(*)
+		FROM orders
+		WHERE ($1 = '' OR status = $1)
+	`
+
+	var total int
+	if err := pool.QueryRow(ctx, countQuery, status).Scan(&total);
+	err != nil {
+		return nil, 0, err
+	}
+
+	query := `
+		SELECT id, customer_name, phone, email, address, note, status, payment_status, payment_method, payment_reference, total, created_at
+		FROM orders
+		WHERE ($1 = '' OR status = $1)
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3
+	`
+
+	rows, err := pool.Query(ctx, query, status, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	orders := []models.Order{}
+	for rows.Next() {
+		var o models.Order
+		err := rows.Scan(
+			&o.ID,
+			&o.CustomerName,
+			&o.Phone,
+			&o.Email,
+			&o.Address,
+			&o.Note,
+			&o.Status,
+			&o.PaymentStatus,
+			&o.PaymentMethod,
+			&o.PaymentReference,
+			&o.Total,
+			&o.CreatedAt,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+		orders = append(orders, o)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	return orders, total, nil
+}
+
+func UpdateOrderStatus(pool *pgxpool.Pool, orderID int, status string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	query := `
+		UPDATE orders
+		SET status = $1
+		WHERE id = $2
+	`
+
+	cmdTag, err := pool.Exec(ctx, query, status, orderID)
+	if err != nil {
+		return err
+	}
+
+	if cmdTag.RowsAffected() == 0 {
+		return ErrOrderNotFound
+	}
+
+	return nil
+}

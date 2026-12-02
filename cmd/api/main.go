@@ -71,6 +71,9 @@ func main() {
 		admin.PATCH("/books/:id/status", handlers.UpdateBookStatusHandler(pool))
 		admin.POST("/tags", handlers.CreateTagHandler(pool))
 		admin.PUT("/books/:id/tags", handlers.ReplaceBookTagsHandler(pool))
+		admin.GET("orders", handlers.GetAdminOrdersHandler(pool))
+		admin.GET("/orders/:id", handlers.GetAdminOrderByIDHandler(pool))
+		admin.PATCH("/orders/:id/status", handlers.UpdateOrderStatusHandler(pool))
 	}
 	router.POST("/admin/login", handlers.AdminLoginHandler(pool, cfg.JWTSecret))
 

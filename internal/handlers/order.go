@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -116,6 +117,134 @@ func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin
 
 		c.JSON(http.StatusCreated, gin.H{
 			"data": order,
+		})
+	}
+}
+
+func GetAdminOrdersHandler(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		status := c.Query("status")
+
+		page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+		if err != nil || page < 1 {
+			page = 1
+		}
+
+		limit, err := strconv.Atoi(c.DefaultQuery("limit", "12"))
+		if err != nil || limit < 1 {
+			limit = 12
+		}
+		if limit > 50 {
+			limit = 50
+		}
+
+		orders, total, err := repository.GetOrders(pool, status, page, limit)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": gin.H{
+					"code": "internal_error",
+					"message": "failed to fetch orders",
+				},
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"data": orders,
+			"page": page,
+			"limit": limit,
+			"total": total,
+		})
+	}
+}
+
+func GetAdminOrderByIDHandler(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orderID, err := strconv.Atoi(c.Param("id"))
+		if err != nil || orderID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": gin.H{
+					"code": "validation_failed",
+					"message": "invalid order id",
+				},
+			})
+			return
+		}
+
+		order, err := repository.GetOrderByID(pool, orderID)
+		if err != nil {
+			if errors.Is(err, repository.ErrOrderNotFound){
+				c.JSON(http.StatusNotFound, gin.H{
+					"error": gin.H{
+						"code": "not_found",
+						"message": "order not found",
+					},
+				})
+				return
+			}
+
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": gin.H{
+					"code": "internal_error",
+					"message": "failed to fetch order",
+				},
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"data": order})
+	}
+}
+
+func UpdateOrderStatusHandler(pool *pgxpool.Pool) gin.HandlerFunc {
+	return func(c *gin.Context){
+		orderID, err := strconv.Atoi(c.Param("id"))
+		if err != nil || orderID <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": gin.H{
+					"code": "validation_failed",
+					"message": "invalid order id",
+				},
+			})
+			return
+		}
+
+		var req models.UpdateOrderStatusRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": gin.H{
+					"code": "validation_failed",
+					"message": "invalid status; must be pending, confirmed, out_for_delivery, delivered, or cancelled",
+				},
+			})
+			return
+		}
+
+		if err := repository.UpdateOrderStatus(pool, orderID, req.Status); err != nil {
+			if errors.Is(err, repository.ErrOrderNotFound){
+				c.JSON(http.StatusNotFound, gin.H{
+					"error": gin.H{
+						"code": "not_found",
+						"message": "order not found",
+					},	
+				})
+				return
+			}
+
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": gin.H{
+					"code": "internal_error",
+					"message": "failed to update order status",
+				},
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"data": gin.H{
+				"id": orderID,
+				"status": req.Status,
+			},
 		})
 	}
 }
