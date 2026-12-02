@@ -56,6 +56,8 @@ func main() {
 	router.GET("/quiz/questions", handlers.GetQuizQuestionsHandler(pool))
 	router.POST("/quiz/recommend", handlers.RecommendBooksHandler(pool))
 	router.POST("/orders", handlers.CreateOrderHandler(pool, paystackClient))
+	router.POST("/payments/webhook", handlers.PaymentWebhookHandler(pool, cfg.PaystackSecretKey))
+	router.GET("/orders/:id/verify", handlers.VerifyOrderPaymentHandler(pool, paystackClient))
 
 	// Protected admin routes
 	admin := router.Group("/admin")

@@ -15,6 +15,7 @@ var (
 	ErrBookNotFound = errors.New("book not found")
 	ErrBookNotPublished = errors.New("book is not available for purchase")
 	ErrInsufficientStock = errors.New("insufficient stock")
+	ErrOrderNotFound = errors.New("Order not found")
 )
 
 func CreateOrder(pool *pgxpool.Pool, req models.CreateOrderRequest) (models.Order, error){
@@ -170,4 +171,63 @@ func SetOrderPaymentReference(pool *pgxpool.Pool, orderID int, reference string)
 
 	_, err := pool.Exec(ctx, query, reference, orderID)
 	return err
+}
+
+func MarkOrderPaidByReference(pool *pgxpool.Pool, reference string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	query := `
+		UPDATE orders
+		SET payment_status = $1, status = $2
+		WHERE payment_reference = $3
+	`
+
+	cmdTag, err := pool.Exec(ctx, query, models.PaymentStatusPaid, models.OrderStatusConfirmed, reference)
+	if err != nil {
+		return err
+	}
+
+	// If no row matched the payment reference, let the caller know
+	if cmdTag.RowsAffected() == 0 {
+		return ErrOrderNotFound
+	}
+
+	return nil
+}
+
+func GetOrderByID(pool *pgxpool.Pool, orderID int) (models.Order, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	query := `
+		SELECT id, customer_name, phone, email, address, note, status, payment_status, payment_method, payment_reference, total, created_at
+		FROM orders
+		WHERE id = $1
+	`
+
+	var order models.Order
+	err := pool.QueryRow(ctx, query, orderID).Scan(
+		&order.Address,
+		&order.CustomerName,
+		&order.Phone,
+		&order.Email,
+		&order.Address,
+		&order.Note,
+		&order.Status,
+		&order.PaymentStatus,
+		&order.PaymentMethod,
+		&order.PaymentReference,
+		&order.Total,
+		&order.CreatedAt,
+	)
+
+	if errors.Is(err, pgx.ErrNoRows){
+		return models.Order{}, ErrOrderNotFound
+	}
+	if err != nil {
+		return models.Order{}, err
+	}
+
+	return order, nil
 }
