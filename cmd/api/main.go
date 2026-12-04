@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/wizzy-design/book-corner-api/internal/config"
 	"github.com/wizzy-design/book-corner-api/internal/database"
+	"github.com/wizzy-design/book-corner-api/internal/email"
 	"github.com/wizzy-design/book-corner-api/internal/handlers"
 	"github.com/wizzy-design/book-corner-api/internal/middleware"
 	"github.com/wizzy-design/book-corner-api/internal/paystack"
@@ -40,6 +41,7 @@ func main() {
 	}
 
 	paystackClient := paystack.NewClient(cfg.PaystackSecretKey)
+	emailSender := email.NewSender(cfg.ResendAPIKey)
 	
 	// Start http server
 	var router *gin.Engine = gin.Default()
@@ -57,7 +59,7 @@ func main() {
 	router.POST("/quiz/recommend", handlers.RecommendBooksHandler(pool))
 	router.POST("/orders", handlers.CreateOrderHandler(pool, paystackClient))
 	router.POST("/payments/webhook", handlers.PaymentWebhookHandler(pool, cfg.PaystackSecretKey))
-	router.GET("/orders/:id/verify", handlers.VerifyOrderPaymentHandler(pool, paystackClient))
+	router.GET("/orders/:id/verify", handlers.VerifyOrderPaymentHandler(pool, paystackClient, emailSender))
 
 	// Protected admin routes
 	admin := router.Group("/admin")

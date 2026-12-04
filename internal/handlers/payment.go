@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/wizzy-design/book-corner-api/internal/email"
 	"github.com/wizzy-design/book-corner-api/internal/models"
 	"github.com/wizzy-design/book-corner-api/internal/paystack"
 	"github.com/wizzy-design/book-corner-api/internal/repository"
@@ -79,7 +80,7 @@ func PaymentWebhookHandler(pool *pgxpool.Pool, secretKey string) gin.HandlerFunc
 	}
 }
 
-func VerifyOrderPaymentHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin.HandlerFunc {
+func VerifyOrderPaymentHandler(pool *pgxpool.Pool, paystackClient *paystack.Client, emailSender *email.Sender) gin.HandlerFunc {
 	return func(c *gin.Context){
 		orderID, err := strconv.Atoi(c.Param("id"))
 		if err != nil || orderID <= 0 {
@@ -152,6 +153,8 @@ func VerifyOrderPaymentHandler(pool *pgxpool.Pool, paystackClient *paystack.Clie
 			}
 			order.PaymentStatus = models.PaymentStatusPaid
 			order.Status = models.OrderStatusConfirmed
+
+			go emailSender.SendOrderConfirmation(order)
 		}
 
 		c.JSON(http.StatusOK, gin.H{

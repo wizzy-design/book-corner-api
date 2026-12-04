@@ -208,7 +208,7 @@ func GetOrderByID(pool *pgxpool.Pool, orderID int) (models.Order, error) {
 
 	var order models.Order
 	err := pool.QueryRow(ctx, query, orderID).Scan(
-		&order.Address,
+		&order.ID,
 		&order.CustomerName,
 		&order.Phone,
 		&order.Email,

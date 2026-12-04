@@ -15,6 +15,7 @@ type Config struct {
 	PaystackSecretKey   string
 	UploadDir string
 	AllowedOrigin string
+	ResendAPIKey string
 }
 
 func Load() (*Config, error) {
@@ -31,6 +32,7 @@ func Load() (*Config, error) {
 		PaystackSecretKey: os.Getenv("PAYSTACK_SECRET_KEY"),
 		UploadDir: os.Getenv("UPLOAD_DIR"),
 		AllowedOrigin: os.Getenv("ALLOWED_ORIGIN"),
+		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
 	}
 
 	if config.DatabaseURL == "" {
