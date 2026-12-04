@@ -709,6 +709,61 @@
 							"body": "{\n  \"message\": \"Book tags updated successfully\"\n}"
 						}
 					]
+				},
+				{
+					"name": "List Orders (Admin)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{admin_token}}" }
+						],
+						"url": {
+							"raw": "{{base_url}}/admin/orders?page=1&limit=12",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "orders"],
+							"query": [
+								{ "key": "status", "value": "pending", "disabled": true },
+								{ "key": "page", "value": "1" },
+								{ "key": "limit", "value": "12" }
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Order Details (Admin)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{admin_token}}" }
+						],
+						"url": {
+							"raw": "{{base_url}}/admin/orders/1",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "orders", "1"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Update Order Status (Admin)",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{admin_token}}" },
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"status\": \"out_for_delivery\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/orders/1/status",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "orders", "1", "status"]
+						}
+					},
+					"response": []
 				}
 			]
 		}

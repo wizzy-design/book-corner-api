@@ -1,7 +1,13 @@
 package main
 
 import (
+	"context"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,6 +55,10 @@ func main() {
 
 	// Middleware
 	router.Use(middleware.CORSMiddleware(cfg.AllowedOrigin))
+	
+	// Rate Limiters
+	loginLimiter := middleware.RateLimitMiddleware(5, time.Minute)
+	orderLimiter := middleware.RateLimitMiddleware(10, time.Minute)
 
 	// Public routes
 	router.GET("/health", handlers.HealthCheck(pool))
@@ -57,7 +67,7 @@ func main() {
 	router.GET("/tags", handlers.GetTagsHandler(pool))
 	router.GET("/quiz/questions", handlers.GetQuizQuestionsHandler(pool))
 	router.POST("/quiz/recommend", handlers.RecommendBooksHandler(pool))
-	router.POST("/orders", handlers.CreateOrderHandler(pool, paystackClient))
+	router.POST("/orders", orderLimiter, handlers.CreateOrderHandler(pool, paystackClient))
 	router.POST("/payments/webhook", handlers.PaymentWebhookHandler(pool, cfg.PaystackSecretKey))
 	router.GET("/orders/:id/verify", handlers.VerifyOrderPaymentHandler(pool, paystackClient, emailSender))
 
@@ -77,8 +87,39 @@ func main() {
 		admin.GET("/orders/:id", handlers.GetAdminOrderByIDHandler(pool))
 		admin.PATCH("/orders/:id/status", handlers.UpdateOrderStatusHandler(pool))
 	}
-	router.POST("/admin/login", handlers.AdminLoginHandler(pool, cfg.JWTSecret))
+	router.POST("/admin/login", loginLimiter, handlers.AdminLoginHandler(pool, cfg.JWTSecret))
 
-	// Tell router to listen on the port:
-	router.Run(":" + cfg.Port)
+	srv := &http.Server{
+		Addr: ":" + cfg.Port,
+		Handler: router,
+		ReadTimeout: 10 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout: 60 * time.Second,
+	}
+
+	// Start server in a goroutine so it doesn't block shutdown signal listening
+	go func() {
+		log.Printf("Server listening on :%s\n", cfg.Port)
+
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Failed to start server: %v\n", err)
+		}
+	}()
+
+	// Wait for interrupt signal (Ctrl+C or SIGTERM)
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	<-quit
+
+	log.Println("Shutting down server...")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Fatalf("Server forced to shutdown: %v\n", err)
+	}
+
+	log.Println("Server exited cleanly")
 }
