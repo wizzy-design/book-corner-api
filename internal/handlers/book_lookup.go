@@ -3,6 +3,8 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -22,7 +24,7 @@ type googleBooksResponse struct {
 			IndustryIdentifiers []struct {
 				Type       string `json:"type"`
 				Identifier string `json:"identifier"`
-			} `json:"industryIdentiers"`
+			} `json:"industryIdentifiers"`
 			ImageLinks struct {
 				Thumbnail string `json:"thumbnail"`
 			} `json:"imageLinks"`
@@ -49,6 +51,7 @@ func BookLookupHandler() gin.HandlerFunc {
 
 		resp, err := client.Get(apiURL)
 		if err != nil {
+			log.Printf("BookLookupHandler: Google Books request failed: %v\n", err)
 			c.JSON(http.StatusBadGateway, gin.H{
 				"error": gin.H{
 					"code": "external_service_error",
@@ -60,6 +63,8 @@ func BookLookupHandler() gin.HandlerFunc {
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+			log.Printf("BookLookupHandler: Google Books returned status %d: %s\n", resp.StatusCode, string(body))
 			c.JSON(http.StatusBadGateway, gin.H{
 				"error": gin.H{
 					"code": "external_service_error",
@@ -71,6 +76,7 @@ func BookLookupHandler() gin.HandlerFunc {
 
 		var gbResp googleBooksResponse
 		if err := json.NewDecoder(resp.Body).Decode(&gbResp); err != nil {
+			log.Printf("BookLookupHandler: failed to decode Google Books response: %v\n", err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": gin.H{
 					"code": "internal_error",
