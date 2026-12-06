@@ -196,6 +196,42 @@ func MarkOrderPaidByReference(pool *pgxpool.Pool, reference string) error {
 	return nil
 }
 
+func GetOrderByReference(pool *pgxpool.Pool, reference string) (models.Order, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	query := `
+		SELECT id, customer_name, phone, email, address, note, status, payment_status, payment_method, payment_reference, total, created_at
+		FROM orders
+		WHERE payment_reference = $1
+	`
+
+	var order models.Order
+	err := pool.QueryRow(ctx, query, reference).Scan(
+		&order.ID,
+		&order.CustomerName,
+		&order.Phone,
+		&order.Email,
+		&order.Address,
+		&order.Note,
+		&order.Status,
+		&order.PaymentStatus,
+		&order.PaymentMethod,
+		&order.PaymentReference,
+		&order.Total,
+		&order.CreatedAt,
+	)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.Order{}, ErrOrderNotFound
+	}
+	if err != nil {
+		return models.Order{}, err
+	}
+
+	return order, nil
+}
+
 func GetOrderByID(pool *pgxpool.Pool, orderID int) (models.Order, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -228,6 +264,41 @@ func GetOrderByID(pool *pgxpool.Pool, orderID int) (models.Order, error) {
 	if err != nil {
 		return models.Order{}, err
 	}
+
+	itemsQuery := `
+		SELECT oi.id, oi.order_id, oi.book_id, COALESCE(b.title, '') AS book_title, oi.quantity, oi.unit_price
+		FROM order_items oi
+		LEFT JOIN books b ON b.id = oi.book_id
+		WHERE oi.order_id = $1
+		ORDER BY oi.id ASC
+	`
+
+	rows, err := pool.Query(ctx, itemsQuery, orderID)
+	if err != nil {
+		return models.Order{}, err
+	}
+	defer rows.Close()
+
+	items := []models.OrderItem{}
+	for rows.Next() {
+		var item models.OrderItem
+		if err := rows.Scan(
+			&item.ID,
+			&item.OrderID,
+			&item.BookID,
+			&item.BookTitle,
+			&item.Quantity,
+			&item.UnitPrice,
+		); err != nil {
+			return models.Order{}, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return models.Order{}, err
+	}
+
+	order.Items = items
 
 	return order, nil
 }
@@ -299,20 +370,37 @@ func UpdateOrderStatus(pool *pgxpool.Pool, orderID int, status string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	query := `
-		UPDATE orders
-		SET status = $1
-		WHERE id = $2
-	`
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
 
-	cmdTag, err := pool.Exec(ctx, query, status, orderID)
+	var currentStatus string
+	err = tx.QueryRow(ctx, `SELECT status FROM orders WHERE id = $1 FOR UPDATE`, orderID).Scan(&currentStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrOrderNotFound
+	}
 	if err != nil {
 		return err
 	}
 
-	if cmdTag.RowsAffected() == 0 {
-		return ErrOrderNotFound
+	if _, err := tx.Exec(ctx, `UPDATE orders SET status = $1 WHERE id = $2`, status, orderID); err != nil {
+		return err
 	}
 
-	return nil
+	// Restore stock once when transitioning into cancelled
+	if status == models.OrderStatusCancelled && currentStatus != models.OrderStatusCancelled {
+		restoreQuery := `
+			UPDATE books b
+			SET stock = b.stock + oi.quantity
+			FROM order_items oi
+			WHERE oi.order_id = $1 AND b.id = oi.book_id
+		`
+		if _, err := tx.Exec(ctx, restoreQuery, orderID); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
 }

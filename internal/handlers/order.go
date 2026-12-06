@@ -9,12 +9,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/wizzy-design/book-corner-api/internal/email"
 	"github.com/wizzy-design/book-corner-api/internal/models"
 	"github.com/wizzy-design/book-corner-api/internal/paystack"
 	"github.com/wizzy-design/book-corner-api/internal/repository"
 )
 
-func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin.HandlerFunc {
+func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client, emailSender *email.Sender, adminEmail string) gin.HandlerFunc {
 	return func(c *gin.Context){
 		var req models.CreateOrderRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -28,13 +29,14 @@ func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin
 		}
 
 		if req.PaymentMethod == models.PaymentMethodPaystack &&
-		req.Email == nil || *req.Email == "" {
+			(req.Email == nil || *req.Email == "") {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": gin.H{
 					"code": "validation_failed",
 					"message": "Email is required for Paystack payments",
 				},
 			})
+			return
 		}
 
 		// Run database transaction (deduct stock, insert order)
@@ -79,6 +81,11 @@ func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin
 			return
 		}
 
+		// Notify admin asynchronously about the new order
+		if emailSender != nil {
+			go emailSender.SendAdminNewOrderNotification(adminEmail, order)
+		}
+
 		// If payment is Paystack, initialize checkout session
 		if req.PaymentMethod == models.PaymentMethodPaystack {
 			ref := fmt.Sprintf("bc_%d_%d", order.ID, time.Now().Unix())
@@ -113,6 +120,11 @@ func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client) gin
 					"checkout_url": paystackResp.Data.AuthorizationURL,
 				},
 			})
+			return
+		}
+
+		if emailSender != nil {
+			go emailSender.SendOrderConfirmation(order)
 		}
 
 		c.JSON(http.StatusCreated, gin.H{

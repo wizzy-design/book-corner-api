@@ -8,7 +8,9 @@ import (
 
 func CORSMiddleware(allowedOrigin string) gin.HandlerFunc {
 	return func(c *gin.Context){
-		c.Writer.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+		if allowedOrigin != "" {
+			c.Writer.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+		}
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		c.Writer.Header().Set("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization")
 

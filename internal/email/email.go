@@ -62,6 +62,39 @@ const orderConfirmationTemplate = `
 </html>
 `
 
+func (s *Sender) sendEmail(to []string, subject, htmlBody string) error {
+	payload := map[string]any{
+		"from":    s.from,
+		"to":      to,
+		"subject": subject,
+		"html":    htmlBody,
+	}
+
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal email payload: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "https://api.resend.com/emails", bytes.NewBuffer(jsonData))
+	if err != nil {
+		return fmt.Errorf("failed to create email request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to send email: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("resend rejected email: status %d", resp.StatusCode)
+	}
+
+	return nil
+}
+
 func (s *Sender) SendOrderConfirmation(order models.Order) {
 	if order.Email == nil || *order.Email == "" {
 		return
@@ -85,38 +118,56 @@ func (s *Sender) SendOrderConfirmation(order models.Order) {
 		return
 	}
 
-	payload := map[string]any{
-		"from":    s.from,
-		"to":      []string{*order.Email},
-		"subject": fmt.Sprintf("Book Corner - Order #%d Confirmed", order.ID),
-		"html":    body.String(),
-	}
-
-	jsonData, err := json.Marshal(payload)
-	if err != nil {
-		log.Printf("Failed to marshal email payload: %v\n", err)
-		return
-	}
-
-	req, err := http.NewRequest(http.MethodPost, "https://api.resend.com/emails", bytes.NewBuffer(jsonData))
-	if err != nil {
-		log.Printf("Failed to create email request: %v\n", err)
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+s.apiKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
+	subject := fmt.Sprintf("Book Corner - Order #%d Confirmed", order.ID)
+	if err := s.sendEmail([]string{*order.Email}, subject, body.String()); err != nil {
 		log.Printf("Failed to send confirmation email for order #%d: %v\n", order.ID, err)
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		log.Printf("Resend rejected email for order #%d: status %d\n", order.ID, resp.StatusCode)
 		return
 	}
 
 	log.Printf("Confirmation email sent for order #%d to %s\n", order.ID, *order.Email)
+}
+
+const adminNewOrderTemplate = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"></head>
+<body style="font-family: Arial, sans-serif; color: #333; line-height: 1.6;">
+  <h2>New Order #{{.ID}}</h2>
+  <p><strong>Customer:</strong> {{.CustomerName}} ({{.Phone}})</p>
+  <p><strong>Address:</strong> {{.Address}}</p>
+  <p><strong>Payment Method:</strong> {{.PaymentMethod}} ({{.PaymentStatus}})</p>
+  <p><strong>Total:</strong> ₦{{.Total}}</p>
+</body>
+</html>
+`
+
+func (s *Sender) SendAdminNewOrderNotification(adminEmail string, order models.Order) {
+	if adminEmail == "" {
+		return
+	}
+
+	if s.apiKey == "" {
+		log.Printf("RESEND_API_KEY not configured; skipping admin notification for order #%d\n", order.ID)
+		return
+	}
+
+	tmpl, err := template.New("adminNewOrder").Parse(adminNewOrderTemplate)
+	if err != nil {
+		log.Printf("Failed to parse admin email template: %v\n", err)
+		return
+	}
+
+	var body bytes.Buffer
+	if err := tmpl.Execute(&body, order); err != nil {
+		log.Printf("Failed to render admin email template: %v\n", err)
+		return
+	}
+
+	subject := fmt.Sprintf("Book Corner - New Order #%d (₦%d)", order.ID, order.Total)
+	if err := s.sendEmail([]string{adminEmail}, subject, body.String()); err != nil {
+		log.Printf("Failed to send admin notification for order #%d: %v\n", order.ID, err)
+		return
+	}
+
+	log.Printf("Admin notification sent for order #%d to %s\n", order.ID, adminEmail)
 }

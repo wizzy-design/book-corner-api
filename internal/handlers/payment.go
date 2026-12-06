@@ -16,7 +16,7 @@ import (
 	"github.com/wizzy-design/book-corner-api/internal/repository"
 )
 
-func PaymentWebhookHandler(pool *pgxpool.Pool, secretKey string) gin.HandlerFunc {
+func PaymentWebhookHandler(pool *pgxpool.Pool, secretKey string, emailSender *email.Sender) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Read raw request body
 		body, err := io.ReadAll(c.Request.Body)
@@ -56,11 +56,22 @@ func PaymentWebhookHandler(pool *pgxpool.Pool, secretKey string) gin.HandlerFunc
 
 		// Handle "charge.success"
 		if event.Event == "charge.success" && event.Data.Status == "success" {
-			err := repository.MarkOrderPaidByReference(pool, event.Data.Reference)
+			order, err := repository.GetOrderByReference(pool, event.Data.Reference)
 			if err != nil {
-				if errors.Is(err, repository.ErrOrderNotFound){
+				if errors.Is(err, repository.ErrOrderNotFound) {
 					log.Printf("Webhook received for unknown reference: %s\n", event.Data.Reference)
 				} else {
+					log.Printf("Failed to fetch order for webhook: %v\n", err)
+					c.JSON(http.StatusInternalServerError, gin.H{
+						"error": gin.H{
+							"code": "internal_error",
+							"message": "failed to fetch order",
+						},
+					})
+					return
+				}
+			} else if order.PaymentStatus != models.PaymentStatusPaid {
+				if err := repository.MarkOrderPaidByReference(pool, event.Data.Reference); err != nil {
 					log.Printf("Failed to mark order as paid: %v\n", err)
 					c.JSON(http.StatusInternalServerError, gin.H{
 						"error": gin.H{
@@ -70,7 +81,10 @@ func PaymentWebhookHandler(pool *pgxpool.Pool, secretKey string) gin.HandlerFunc
 					})
 					return
 				}
-			} else {
+
+				order.PaymentStatus = models.PaymentStatusPaid
+				order.Status = models.OrderStatusConfirmed
+				go emailSender.SendOrderConfirmation(order)
 				log.Printf("Order with reference %s successfully marked as paid\n", event.Data.Reference)
 			}
 		}
@@ -142,6 +156,16 @@ func VerifyOrderPaymentHandler(pool *pgxpool.Pool, paystackClient *paystack.Clie
 		}
 
 		if verifyResp.Data.Status == "success" {
+			if verifyResp.Data.Amount != order.Total*100 {
+				c.JSON(http.StatusBadGateway, gin.H{
+					"error": gin.H{
+						"code": "payment_amount_mismatch",
+						"message": "verified payment amount does not match order total",
+					},
+				})
+				return
+			}
+
 			if err := repository.MarkOrderPaidByReference(pool, *order.PaymentReference); err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"error": gin.H{

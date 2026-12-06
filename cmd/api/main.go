@@ -51,7 +51,7 @@ func main() {
 	
 	// Start http server
 	var router *gin.Engine = gin.Default()
-	router.SetTrustedProxies(nil)
+	router.SetTrustedProxies([]string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
 
 	// Middleware
 	router.Use(middleware.CORSMiddleware(cfg.AllowedOrigin))
@@ -67,8 +67,8 @@ func main() {
 	router.GET("/tags", handlers.GetTagsHandler(pool))
 	router.GET("/quiz/questions", handlers.GetQuizQuestionsHandler(pool))
 	router.POST("/quiz/recommend", handlers.RecommendBooksHandler(pool))
-	router.POST("/orders", orderLimiter, handlers.CreateOrderHandler(pool, paystackClient))
-	router.POST("/payments/webhook", handlers.PaymentWebhookHandler(pool, cfg.PaystackSecretKey))
+	router.POST("/orders", orderLimiter, handlers.CreateOrderHandler(pool, paystackClient, emailSender, cfg.AdminEmail))
+	router.POST("/payments/webhook", handlers.PaymentWebhookHandler(pool, cfg.PaystackSecretKey, emailSender))
 	router.GET("/orders/:id/verify", handlers.VerifyOrderPaymentHandler(pool, paystackClient, emailSender))
 
 	// Protected admin routes
@@ -83,7 +83,7 @@ func main() {
 		admin.PATCH("/books/:id/status", handlers.UpdateBookStatusHandler(pool))
 		admin.POST("/tags", handlers.CreateTagHandler(pool))
 		admin.PUT("/books/:id/tags", handlers.ReplaceBookTagsHandler(pool))
-		admin.GET("orders", handlers.GetAdminOrdersHandler(pool))
+		admin.GET("/orders", handlers.GetAdminOrdersHandler(pool))
 		admin.GET("/orders/:id", handlers.GetAdminOrderByIDHandler(pool))
 		admin.PATCH("/orders/:id/status", handlers.UpdateOrderStatusHandler(pool))
 	}

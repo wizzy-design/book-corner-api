@@ -17,6 +17,7 @@ type Config struct {
 	AllowedOrigin string
 	ResendAPIKey string
 	GoogleBooksAPIKey string
+	AdminEmail string
 }
 
 func Load() (*Config, error) {
@@ -35,6 +36,7 @@ func Load() (*Config, error) {
 		AllowedOrigin: os.Getenv("ALLOWED_ORIGIN"),
 		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
 		GoogleBooksAPIKey: os.Getenv("GOOGLE_BOOKS_API_KEY"),
+		AdminEmail: os.Getenv("ADMIN_EMAIL"),
 	}
 
 	if config.DatabaseURL == "" {

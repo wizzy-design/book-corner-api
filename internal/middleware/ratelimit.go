@@ -23,6 +23,14 @@ func RateLimitMiddleware(maxRequests int, window time.Duration) gin.HandlerFunc 
 		now := time.Now()
 
 		mu.Lock()
+		if len(clients) > 100 {
+			for k, v := range clients {
+				if now.After(v.expiresAt) {
+					delete(clients, k)
+				}
+			}
+		}
+
 		entry, exists := clients[ip]
 		if !exists || now.After(entry.expiresAt) {
 			clients[ip] = &clientHits{
