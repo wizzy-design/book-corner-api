@@ -16,6 +16,7 @@ type Config struct {
 	UploadDir string
 	AllowedOrigin string
 	ResendAPIKey string
+	GoogleBooksAPIKey string
 }
 
 func Load() (*Config, error) {
@@ -33,6 +34,7 @@ func Load() (*Config, error) {
 		UploadDir: os.Getenv("UPLOAD_DIR"),
 		AllowedOrigin: os.Getenv("ALLOWED_ORIGIN"),
 		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
+		GoogleBooksAPIKey: os.Getenv("GOOGLE_BOOKS_API_KEY"),
 	}
 
 	if config.DatabaseURL == "" {

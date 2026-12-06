@@ -76,7 +76,7 @@ func main() {
 	admin.Use(middleware.AuthMiddleware(cfg.JWTSecret))
 	{
 		admin.GET("/books", handlers.GetAdminBooksHandler(pool))
-		admin.GET("/books/lookup", handlers.BookLookupHandler())
+		admin.GET("/books/lookup", handlers.BookLookupHandler(cfg.GoogleBooksAPIKey))
 		admin.POST("/books", handlers.CreateBookHandler(pool))
 		admin.PUT("/books/:id", handlers.UpdateBookHandler(pool))
 		admin.DELETE("/books/:id", handlers.DeleteBookHandler(pool))

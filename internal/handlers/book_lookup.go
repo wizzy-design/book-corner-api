@@ -32,7 +32,7 @@ type googleBooksResponse struct {
 	} `json:"items"`
 }
 
-func BookLookupHandler() gin.HandlerFunc {
+func BookLookupHandler(googleBooksAPIKey string) gin.HandlerFunc {
 	client := &http.Client{Timeout: 5 * time.Second}
 
 	return func(c *gin.Context) {
@@ -48,6 +48,9 @@ func BookLookupHandler() gin.HandlerFunc {
 		}
 
 		apiURL := fmt.Sprintf("https://www.googleapis.com/books/v1/volumes?q=%s&maxResults=5", url.QueryEscape(q))
+		if googleBooksAPIKey != "" {
+			apiURL += "&key=" + url.QueryEscape(googleBooksAPIKey)
+		}
 
 		resp, err := client.Get(apiURL)
 		if err != nil {
