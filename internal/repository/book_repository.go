@@ -106,6 +106,10 @@ func GetAllPublishedBooks(pool *pgxpool.Pool, filter models.BookFilter)([]models
 		return nil, 0, err
 	}
 
+	if err = attachTagsToBooks(ctx, pool, books); err != nil {
+		return nil, 0, err
+	}
+
 	return books, total, nil
 }
 
@@ -259,7 +263,56 @@ func GetAllBooks(pool *pgxpool.Pool, filter models.BookFilter) ([]models.Book, i
 		return nil, 0, err
 	}
 
+	if err = attachTagsToBooks(ctx, pool, books); err != nil {
+		return nil, 0, err
+	}
+
 	return books, total, nil
+}
+
+func attachTagsToBooks(ctx context.Context, pool *pgxpool.Pool, books []models.Book) error {
+	if len(books) == 0 {
+		return nil
+	}
+
+	bookIDs := make([]int, len(books))
+	for i, b := range books {
+		bookIDs[i] = b.ID
+		books[i].Tags = []models.Tag{}
+	}
+
+	rows, err := pool.Query(ctx, `
+		SELECT bt.book_id, t.id, t.name
+		FROM book_tags bt
+		INNER JOIN tags t ON t.id = bt.tag_id
+		WHERE bt.book_id = ANY($1)
+		ORDER BY t.name
+	`, bookIDs)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	tagsByBookID := make(map[int][]models.Tag, len(books))
+	for rows.Next() {
+		var bookID int
+		var tag models.Tag
+		if err := rows.Scan(&bookID, &tag.ID, &tag.Name); err != nil {
+			return err
+		}
+		tagsByBookID[bookID] = append(tagsByBookID[bookID], tag)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for i := range books {
+		if tags, ok := tagsByBookID[books[i].ID]; ok {
+			books[i].Tags = tags
+		}
+	}
+
+	return nil
 }
 
 func CreateBook(pool *pgxpool.Pool, book models.Book, tagIDs []int) (*models.Book, error) {
