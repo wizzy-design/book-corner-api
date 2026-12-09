@@ -223,7 +223,8 @@ func GetAllBooks(pool *pgxpool.Pool, filter models.BookFilter) ([]models.Book, i
 				WHERE bt.book_id = b.id AND LOWER(t.name) = LOWER($4)
 			))
 		ORDER BY CASE WHEN $2 <> '' THEN ts_rank(b.search, websearch_to_tsquery('english', $2)) ELSE 0 END DESC,
-			b.created_at DESC
+			b.updated_at DESC,
+			b.id DESC
 		LIMIT $5 OFFSET $6
 	`
 
@@ -403,7 +404,7 @@ func UpdateBook(pool *pgxpool.Pool, id int, book models.Book, tagIDs []int) (*mo
 	updated.Tags = []models.Tag{}
 	for _, tagID := range tagIDs {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO books_tags (book_id, tag_id)
+			INSERT INTO book_tags (book_id, tag_id)
 			VALUES ($1, $2)
 			ON CONFLICT DO NOTHING
 		`, id, tagID)
