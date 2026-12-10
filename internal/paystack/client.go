@@ -21,9 +21,10 @@ type Client struct {
 	httpClient *http.Client
 }
 type InitializeRequest struct {
-	Email     string `json:"email"`
-	Amount    int    `json:"amount"` // in kobo (naira * 100)
-	Reference string `json:"reference"`
+	Email       string `json:"email"`
+	Amount      int    `json:"amount"` // in kobo (naira * 100)
+	Reference   string `json:"reference"`
+	CallbackURL string `json:"callback_url,omitempty"`
 }
 type InitializeResponse struct {
 	Status  bool   `json:"status"`
@@ -44,15 +45,16 @@ func NewClient(secretKey string) *Client {
 	}
 }
 
-func (c *Client) InitializeTransaction(ctx context.Context, email string, amountInNaira int, reference string) (*InitializeResponse, error) {
+func (c *Client) InitializeTransaction(ctx context.Context, email string, amountInNaira int, reference string, callbackURL string) (*InitializeResponse, error) {
 	if email == "" {
 		return nil, errors.New("email is required for Paystack payments")
 	}
 
 	payload := InitializeRequest{
-		Email: email,
-		Amount: amountInNaira * 100, // naira -> kobo for paystack
-		Reference: reference,
+		Email:       email,
+		Amount:      amountInNaira * 100, // naira -> kobo for paystack
+		Reference:   reference,
+		CallbackURL: callbackURL,
 	}
 
 	// Converts the payload to json

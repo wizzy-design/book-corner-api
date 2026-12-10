@@ -15,7 +15,7 @@ func init() {
 
 func TestCreateOrderHandler_Validation(t *testing.T) {
 	r := gin.New()
-	r.POST("/orders", CreateOrderHandler(nil, nil, nil, ""))
+	r.POST("/orders", CreateOrderHandler(nil, nil, nil, "", ""))
 
 	tests := []struct {
 		name string

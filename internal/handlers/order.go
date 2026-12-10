@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,7 +16,7 @@ import (
 	"github.com/wizzy-design/book-corner-api/internal/repository"
 )
 
-func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client, emailSender *email.Sender, adminEmail string) gin.HandlerFunc {
+func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client, emailSender *email.Sender, adminEmail string, frontendURL string) gin.HandlerFunc {
 	return func(c *gin.Context){
 		var req models.CreateOrderRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -89,8 +90,12 @@ func CreateOrderHandler(pool *pgxpool.Pool, paystackClient *paystack.Client, ema
 		// If payment is Paystack, initialize checkout session
 		if req.PaymentMethod == models.PaymentMethodPaystack {
 			ref := fmt.Sprintf("bc_%d_%d", order.ID, time.Now().Unix())
+			var callbackURL string
+			if frontendURL != "" {
+				callbackURL = fmt.Sprintf("%s/orders/%d", strings.TrimRight(frontendURL, "/"), order.ID)
+			}
 
-			paystackResp, err := paystackClient.InitializeTransaction(c.Request.Context(), *req.Email, order.Total, ref)
+			paystackResp, err := paystackClient.InitializeTransaction(c.Request.Context(), *req.Email, order.Total, ref, callbackURL)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"error": gin.H{

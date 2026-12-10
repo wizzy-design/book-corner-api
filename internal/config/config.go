@@ -15,6 +15,7 @@ type Config struct {
 	PaystackSecretKey   string
 	UploadDir string
 	AllowedOrigin string
+	FrontendURL   string
 	ResendAPIKey string
 	GoogleBooksAPIKey string
 	AdminEmail string
@@ -34,6 +35,7 @@ func Load() (*Config, error) {
 		PaystackSecretKey: os.Getenv("PAYSTACK_SECRET_KEY"),
 		UploadDir: os.Getenv("UPLOAD_DIR"),
 		AllowedOrigin: os.Getenv("ALLOWED_ORIGIN"),
+		FrontendURL:   os.Getenv("FRONTEND_URL"),
 		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
 		GoogleBooksAPIKey: os.Getenv("GOOGLE_BOOKS_API_KEY"),
 		AdminEmail: os.Getenv("ADMIN_EMAIL"),
@@ -49,6 +51,10 @@ func Load() (*Config, error) {
 	
 	if config.PaystackSecretKey == "" {
 		return nil, fmt.Errorf("PAYSTACK_SECRET_KEY environment variable is required")
+	}
+
+	if config.FrontendURL == "" {
+		config.FrontendURL = config.AllowedOrigin
 	}
 
 	return config, nil
